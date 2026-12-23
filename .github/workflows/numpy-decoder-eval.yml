@@ -5,12 +5,6 @@ name: NumPy decoder evaluation
 # (CPU FP32 encoder). Nothing here touches an NPU. Run it from the Actions tab.
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/numpy-tdt-decoder-h8u4tx]
-    paths:
-      - experiments/016_numpy_decoder.py
-      - experiments/tdt_numpy.py
-      - experiments/onnx_proto.py
 
 permissions:
   contents: read
@@ -67,12 +61,12 @@ jobs:
       - name: Compare
         run: |
           lscpu | grep -E 'Model name|^CPU\(s\)|L3'
-          python experiments/016_numpy_decoder.py compare --notice \
+          python experiments/016_numpy_decoder.py compare --tag cloud --notice \
             --machine "GitHub-hosted ubuntu-latest, $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) vCPU"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: experiment-016-results
           path: |
-            experiments/016_results.json
+            experiments/016_results_cloud.json
             cache/parakeet/results/016_*.json

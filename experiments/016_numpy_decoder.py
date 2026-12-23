@@ -4,7 +4,7 @@ Stages (repository root; the CPU FP32 encoder `encoder-model.onnx`, as in experi
   python experiments/016_numpy_decoder.py encode            # features + encoder once per utterance
   python experiments/016_numpy_decoder.py decode --decoder onnx --runs 3
   python experiments/016_numpy_decoder.py decode --decoder numpy --runs 3
-  python experiments/016_numpy_decoder.py compare [--machine "..."] [--notice]
+  python experiments/016_numpy_decoder.py compare --tag laptop [--machine "..."] [--notice]
 
 Each decoder is timed in its own process, so that neither ONNX Runtime's
 threads nor OpenBLAS's threads are left spinning while the other runs. A run
@@ -12,7 +12,7 @@ decodes all utterances once; the per-utterance times of each run are kept.
 
 Writes cache/parakeet/016_enc/*.npy (encoder outputs, not committed),
 cache/parakeet/results/016_<decoder>.json (tokens and times) and
-experiments/016_results.json (summary and every utterance that differs).
+experiments/016_results_<tag>.json (summary and every utterance that differs).
 """
 
 import argparse
@@ -30,7 +30,7 @@ import parakeet_pipeline as pp  # noqa: E402
 
 ENC_DIR = pp.CACHE / "016_enc"
 RESULTS = pp.CACHE / "results"
-SUMMARY = Path(__file__).resolve().parent / "016_results.json"
+HERE = Path(__file__).resolve().parent
 
 
 def items():
@@ -201,7 +201,7 @@ def compare(args):
                         "numpy_share_in_predict": float(sum(res["numpy"]["predict_s"])
                                                         / np.median(t_np.sum(axis=1)))}
     summary["differences"] = {u: first_difference(u) for u in differ}
-    SUMMARY.write_text(json.dumps(summary, indent=1) + "\n")
+    (HERE / f"016_results_{args.tag}.json").write_text(json.dumps(summary, indent=1) + "\n")
     text = json.dumps(summary, separators=(",", ":"))
     print(json.dumps(summary, indent=1))
     if args.notice:  # GitHub Actions annotation, readable from the check run
@@ -219,6 +219,7 @@ def main():
     d.add_argument("--runs", type=int, default=3)
     d.add_argument("--threads", type=int, default=None, help="ONNX Runtime intra-op threads (onnx only)")
     c = sub.add_parser("compare")
+    c.add_argument("--tag", default="local", help="writes experiments/016_results_<tag>.json")
     c.add_argument("--machine", default=None)
     c.add_argument("--notice", action="store_true")
     args = ap.parse_args()

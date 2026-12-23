@@ -5,7 +5,8 @@ Stages, each timed separately:
   2. encoder (FastConformer, 24 layers, d=1024), any execution provider
   3. TDT greedy decode with decoder_joint-model.onnx, CPU: one ONNX call per
      step (decoder="onnx", default) or the same network in NumPy with weights
-     read from that file (decoder="numpy", experiment 016, ~identical output)
+     read from that file (decoder="numpy", experiment 016; same tokens on the
+     210 evaluation utterances)
 
 It reproduces onnx-asr 0.12's NemoConformerTdt decoding so that
 transcripts match `onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v2")`, and it
