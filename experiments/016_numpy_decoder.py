@@ -86,10 +86,35 @@ def decode(args):
             elif tokens[x["id"]] != tok:
                 raise RuntimeError(f"{x['id']}: run {r} gave other tokens than run 0")
         print(f"{args.decoder} run {r}: {times[r].sum():.2f} s for {len(data)} utterances", flush=True)
+    # One more pass, not timed above: decoding steps per utterance and, for NumPy, the time
+    # spent in the prediction network (the LSTM, run once per emitted token).
+    steps, predict_s, joint = [], [], model.joint
+    step, predict = joint.step, getattr(joint, "predict", None)
+    count, spent = [0], [0.0]
+
+    def counted(t):
+        count[0] += 1
+        return step(t)
+
+    def timed(*a):
+        t = time.perf_counter()
+        out = predict(*a)
+        spent[0] += time.perf_counter() - t
+        return out
+
+    joint.step = counted
+    if predict is not None:
+        joint.predict = timed
+    for x, enc in data:
+        count[0], spent[0] = 0, 0.0
+        model.decode_tokens(enc[None], np.array([enc.shape[1]]))
+        steps.append(count[0])
+        predict_s.append(spent[0])
     RESULTS.mkdir(parents=True, exist_ok=True)
     out = {"decoder": args.decoder, "load_s": load_s, "threads": args.threads,
            "ids": [x["id"] for x, _ in data], "seconds": [x["seconds"] for x, _ in data],
            "frames": [int(e.shape[1]) for _, e in data], "times": times.tolist(), "tokens": tokens,
+           "steps": steps, "predict_s": predict_s if predict is not None else None,
            "hyp": {x["id"]: model.text(tokens[x["id"]]) for x, _ in data}}
     (RESULTS / f"016_{args.decoder}.json").write_text(json.dumps(out))
 
@@ -165,6 +190,16 @@ def compare(args):
                                   "max": float(ratio.max())},
     }
     summary["speedup_per_10s"] = summary["onnx"]["per_10s_ms"]["median"] / summary["numpy"]["per_10s_ms"]["median"]
+    steps = np.array(res["onnx"]["steps"])
+    assert steps.tolist() == res["numpy"]["steps"]
+    per10 = 10.0 / seconds.sum()
+    summary["steps"] = {"total": int(steps.sum()), "per_10s": float(steps.sum() * per10),
+                        "emitted_per_10s": float(ntok.sum() * per10),
+                        "share_of_steps_that_emit": float(ntok.sum() / steps.sum()),
+                        "onnx_ms_per_step": 1e3 * float(np.median(t_onnx.sum(axis=1)) / steps.sum()),
+                        "numpy_predict_ms_per_token": 1e3 * float(sum(res["numpy"]["predict_s"]) / ntok.sum()),
+                        "numpy_share_in_predict": float(sum(res["numpy"]["predict_s"])
+                                                        / np.median(t_np.sum(axis=1)))}
     summary["differences"] = {u: first_difference(u) for u in differ}
     SUMMARY.write_text(json.dumps(summary, indent=1) + "\n")
     text = json.dumps(summary, separators=(",", ":"))
