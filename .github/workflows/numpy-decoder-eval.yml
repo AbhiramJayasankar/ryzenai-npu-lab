@@ -1,0 +1,76 @@
+name: NumPy decoder evaluation
+
+# Experiment 016 on a GitHub-hosted CPU runner: the NumPy TDT decoder against
+# decoder_joint-model.onnx on the 210 evaluation utterances of experiment 011
+# (CPU FP32 encoder). Nothing here touches an NPU. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/numpy-tdt-decoder-h8u4tx]
+    paths:
+      - experiments/016_numpy_decoder.py
+      - experiments/tdt_numpy.py
+      - experiments/onnx_proto.py
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      PARAKEET_MODEL_DIR: ${{ github.workspace }}/cache/parakeet-model
+      HF: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/main
+      # decoder_joint-model.onnx of the model-v1 release (what NPU Dictate ships)
+      DECODER_SHA256: cbb52a07bd70ab5b67f8439d4b3cd8704b18467b4430bcacb5adabe154b8d191
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install numpy==2.5.3 onnxruntime==1.30.0 soundfile pytest
+      - uses: actions/cache@v6
+        with:
+          path: |
+            cache/parakeet-model
+            cache/librispeech
+          key: parakeet-tdt-0.6b-v2-onnx-librispeech-test-clean-v1
+      - name: Model (istupakov/parakeet-tdt-0.6b-v2-onnx)
+        run: |
+          mkdir -p "$PARAKEET_MODEL_DIR" && cd "$PARAKEET_MODEL_DIR"
+          for f in encoder-model.onnx encoder-model.onnx.data decoder_joint-model.onnx nemo128.onnx vocab.txt; do
+            [ -s "$f" ] || curl -sSfL --retry 4 -o "$f" "$HF/$f"
+          done
+          sha256sum *
+          echo "$DECODER_SHA256  decoder_joint-model.onnx" | sha256sum -c \
+            || echo "::warning::decoder_joint-model.onnx differs from the model-v1 release"
+      - name: LibriSpeech test-clean
+        run: |
+          if [ ! -d cache/librispeech/LibriSpeech/test-clean ]; then
+            mkdir -p cache/librispeech
+            curl -sSfL --retry 4 -o /tmp/test-clean.tar.gz https://us.openslr.org/resources/12/test-clean.tar.gz \
+              || curl -sSfL --retry 4 -o /tmp/test-clean.tar.gz https://www.openslr.org/resources/12/test-clean.tar.gz
+            md5sum /tmp/test-clean.tar.gz
+            tar -xzf /tmp/test-clean.tar.gz -C cache/librispeech
+          fi
+          python experiments/011_prepare_data.py
+      - run: pytest -q tests/test_tdt_numpy.py
+      - name: Encoder outputs (CPU FP32)
+        run: python experiments/016_numpy_decoder.py encode
+      - name: Decode, ONNX
+        run: python experiments/016_numpy_decoder.py decode --decoder onnx --runs 3
+      - name: Decode, NumPy
+        run: python experiments/016_numpy_decoder.py decode --decoder numpy --runs 3
+      - name: Compare
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\)|L3'
+          python experiments/016_numpy_decoder.py compare --notice \
+            --machine "GitHub-hosted ubuntu-latest, $(lscpu | sed -n 's/^Model name: *//p'), $(nproc) vCPU"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: experiment-016-results
+          path: |
+            experiments/016_results.json
+            cache/parakeet/results/016_*.json
