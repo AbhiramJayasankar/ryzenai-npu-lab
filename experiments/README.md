@@ -31,4 +31,6 @@ Its continuation guide for that path is the [experiment 006 handoff](006_handoff
 
 [Experiment 015](015_hidden_column.md) runs code on the NPU's hidden fifth column, which MLIR-AIE does not expose and AMD's Linux driver blocks. On Windows, rewriting an xclbin's partition to five columns gets hardware columns 0-4, and all four compute tiles and the memory tile of column 0 run correctly; each core proves its location by returning its hardware ID. That makes 20 cores available instead of 16, with no extra DDR bandwidth.
 
+[Experiment 016](016_numpy_decoder.md) reimplements Parakeet's TDT decoder (prediction LSTM and joint network) in NumPy with the weights read from `decoder_joint-model.onnx`, as `Parakeet(..., decoder="numpy")`. On all 210 evaluation utterances it gives the same tokens as the ONNX decoder. On a cloud CPU it decodes 1.56x faster (17.8 ms instead of 27.7 ms per 10 s), not 3x, because 90% of decoding steps emit a token and still need the LSTM. The laptop timing is still to be repeated.
+
 For each experiment, record the model and source, software and driver versions, input shape, CPU/NPU settings, warm-up and measurement method, operator placement, raw results, and a short conclusion. Commit small result files and notes; keep downloaded models and datasets outside Git.

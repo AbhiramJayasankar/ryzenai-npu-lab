@@ -3,7 +3,10 @@
 Stages, each timed separately:
   1. nemo128.onnx preprocessor (waveform -> 128 log-mel features), CPU
   2. encoder (FastConformer, 24 layers, d=1024), any execution provider
-  3. TDT greedy decode with decoder_joint-model.onnx, CPU
+  3. TDT greedy decode with decoder_joint-model.onnx, CPU: one ONNX call per
+     step (decoder="onnx", default) or the same network in NumPy with weights
+     read from that file (decoder="numpy", experiment 016; same tokens on the
+     210 evaluation utterances)
 
 It reproduces onnx-asr 0.12's NemoConformerTdt decoding so that
 transcripts match `onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v2")`, and it
@@ -22,7 +25,6 @@ import wave
 from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_DIR = Path(os.environ.get("PARAKEET_MODEL_DIR", ROOT.parent / "parakeet-stt" / "model"))
@@ -51,6 +53,8 @@ def load_audio(path):
 
 
 def session(path, providers, provider_options=None, threads=None, log_level=3):
+    import onnxruntime as ort  # imported here so that the decoding loop can be tested without it
+
     opts = ort.SessionOptions()
     opts.log_severity_level = log_level
     if threads:
@@ -59,9 +63,37 @@ def session(path, providers, provider_options=None, threads=None, log_level=3):
                                 provider_options=provider_options)
 
 
+class OnnxTdt:
+    """decoder_joint-model.onnx behind the step interface of Parakeet.decode_tokens:
+    one ONNX call per decoding step (prediction network + joint for one frame)."""
+
+    def __init__(self, sess):
+        self.sess = sess
+        shapes = {x.name: x.shape for x in sess.get_inputs()}
+        self.state_shape = (shapes["input_states_1"][0], 1, shapes["input_states_1"][2])
+
+    def begin(self, frames, blank):
+        self.frames = frames
+        self.state = (np.zeros(self.state_shape, np.float32), np.zeros(self.state_shape, np.float32))
+        self.last = blank
+
+    def step(self, t):
+        out, s1, s2 = self.sess.run(["outputs", "output_states_1", "output_states_2"], {
+            "encoder_outputs": self.frames[t][None, :, None],
+            "targets": np.array([[self.last]], dtype=np.int32),
+            "target_length": np.array([1], dtype=np.int32),
+            "input_states_1": self.state[0], "input_states_2": self.state[1]})
+        self.next_state = (s1, s2)
+        return np.squeeze(out)
+
+    def commit(self, token):
+        self.state, self.last = self.next_state, token
+
+
 class Parakeet:
     def __init__(self, encoder, providers=("CPUExecutionProvider",), provider_options=None,
-                 fixed_frames=None, threads=None, model_dir=MODEL_DIR, decoder="decoder_joint-model.onnx"):
+                 fixed_frames=None, threads=None, model_dir=MODEL_DIR, decoder="onnx",
+                 decoder_file="decoder_joint-model.onnx"):
         model_dir = Path(model_dir)
         self.fixed_frames = fixed_frames
         self.pre = session(model_dir / "nemo128.onnx", ["CPUExecutionProvider"], threads=threads)
@@ -72,14 +104,19 @@ class Parakeet:
             if not encoder.exists():  # bare file names refer to the model folder
                 encoder = model_dir / encoder
             self.enc = session(encoder, list(providers), provider_options, threads=threads)
-        self.dec = session(model_dir / decoder, ["CPUExecutionProvider"], threads=threads)
+        if decoder == "onnx":
+            self.joint = OnnxTdt(session(model_dir / decoder_file, ["CPUExecutionProvider"], threads=threads))
+        elif decoder == "numpy":
+            from tdt_numpy import NumpyTdt  # experiments/ is on sys.path wherever this module is imported
+
+            self.joint = NumpyTdt.from_onnx(model_dir / decoder_file)
+        else:
+            raise ValueError(f"decoder must be 'onnx' or 'numpy', not {decoder!r}")
         with open(model_dir / "vocab.txt", encoding="utf-8") as f:
             pairs = (line.rstrip("\n").split(" ") for line in f)
             self.vocab = {int(i): tok.replace("▁", " ") for tok, i in pairs}
         self.blank = next(i for i, t in self.vocab.items() if t == "<blk>")
         self.vocab_size = len(self.vocab)
-        shapes = {x.name: x.shape for x in self.dec.get_inputs()}
-        self.state_shape = (shapes["input_states_1"][0], 1, shapes["input_states_1"][2])
 
     # -- stages -------------------------------------------------------------
     def features(self, audio):
@@ -103,23 +140,22 @@ class Parakeet:
                                      {"audio_signal": self.pad(feats), "length": lens})
         return out, out_lens
 
-    def decode(self, enc, enc_len):
-        """TDT greedy decoding, same loop as onnx-asr. enc: [1, 1024, T]."""
-        frames = enc[0].T  # [T, 1024]
-        state = (np.zeros(self.state_shape, np.float32), np.zeros(self.state_shape, np.float32))
-        tokens, t, emitted = [], 0, 0
+    def decode_tokens(self, enc, enc_len, joint=None):
+        """TDT greedy decoding, same loop as onnx-asr. enc: [1, 1024, T]. Returns token ids.
+
+        `joint` (default: the decoder chosen in __init__) runs the prediction and
+        joint networks: begin(frames, blank), step(t) -> logits, commit(token).
+        """
+        joint = joint or self.joint
         n = int(enc_len[0])
+        joint.begin(enc[0, :, :n].T, self.blank)  # frames [n, 1024]
+        tokens, t, emitted = [], 0, 0
         while t < n:
-            out, s1, s2 = self.dec.run(["outputs", "output_states_1", "output_states_2"], {
-                "encoder_outputs": frames[t][None, :, None],
-                "targets": np.array([[tokens[-1] if tokens else self.blank]], dtype=np.int32),
-                "target_length": np.array([1], dtype=np.int32),
-                "input_states_1": state[0], "input_states_2": state[1]})
-            out = np.squeeze(out)
+            out = joint.step(t)
             token = int(out[:self.vocab_size].argmax())
             step = int(out[self.vocab_size:].argmax())
             if token != self.blank:
-                state = (s1, s2)
+                joint.commit(token)
                 tokens.append(token)
                 emitted += 1
             if step > 0:
@@ -128,8 +164,14 @@ class Parakeet:
             elif token == self.blank or emitted == MAX_TOKENS_PER_STEP:
                 t += 1
                 emitted = 0
+        return tokens
+
+    def text(self, tokens):
         text = "".join(self.vocab[i] for i in tokens)
         return _SPACE.sub(lambda m: " " if m.group(1) else "", text)
+
+    def decode(self, enc, enc_len, joint=None):
+        return self.text(self.decode_tokens(enc, enc_len, joint))
 
     def transcribe(self, audio):
         t0 = time.perf_counter()
