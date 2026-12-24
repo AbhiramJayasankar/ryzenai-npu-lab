@@ -154,10 +154,15 @@ class Method:
     left_pause: int = 0  # the same before a cut at a pause
     carry: str = "none"  # decoder state and last token go on into the next piece: "none", "hard" or "all" cuts
     merge: int = 0  # pieces overlap by this many blocks at a hard cut, and their tokens are aligned
+    warm: bool = False  # with left: decode the repeated audio too (fresh decoder) and drop its tokens
+    align: bool = False  # with left and right: align the tokens of the overlap instead of splitting at the cut
+    snap: bool = False  # with left: start at the quietest block within 0.5 s of there
+    lead: int = 0  # blocks of silence before every piece but the first (its length limit shrinks with it)
 
 
 P10 = Method(pause=10)
 SMOOTH = Method(smooth=7)
+BOTH = replace(SMOOTH, right=True, margin=17)
 METHODS = {
     "carry_hard": Method(carry="hard"),
     "carry_all": Method(carry="all"),
@@ -184,6 +189,18 @@ METHODS = {
     "both2": replace(SMOOTH, right=True, margin=17, left=67),
     "both2_carry": replace(SMOOTH, right=True, margin=17, left=67, carry="hard"),
     "both1_carry_pause_0.3": replace(SMOOTH, pause=10, right=True, margin=17, left=33, carry="hard"),
+    "both1_warm": replace(BOTH, left=33, warm=True),
+    "both2_warm": replace(BOTH, left=67, warm=True),
+    "both1_warm_snap": replace(BOTH, left=33, warm=True, snap=True),
+    "both2_warm_snap": replace(BOTH, left=67, warm=True, snap=True),
+    "both1_align": replace(BOTH, left=33, warm=True, align=True),
+    "both1_align_snap": replace(BOTH, left=33, warm=True, align=True, snap=True),
+    "both2_align_snap": replace(BOTH, left=67, warm=True, align=True, snap=True),
+    "lead_0.3": Method(lead=10),
+    "gap_w5_lead_0.3": Method(smooth=4, window=167, gap=True, lead=10),
+    "both1_warm_snap_lead_0.3": replace(BOTH, left=33, warm=True, snap=True, lead=10),
+    "gap_w4": Method(smooth=4, window=133, gap=True),
+    "gap_w5_long": Method(smooth=1, window=167, gap=True),
 }
 SWEEP = ["app", "whole", *METHODS]
 
@@ -226,6 +243,7 @@ class Planner(ck.Chunker):
         super().__init__()
         self.m, self.at, self.found = m, 0, []
         self.ctx = 0  # blocks before self.at that the next piece starts with
+        self.lead = 0  # blocks of silence before it
         self.deciding = False
 
     def _emit(self, k, kind="end"):
@@ -233,7 +251,7 @@ class Planner(ck.Chunker):
             return []
         m, n = self.m, len(self.blocks)
         size = sum(len(b) for b in self.blocks[:k])
-        voiced = sum(self.speech[:k])
+        voiced, levels = sum(self.speech[:k]), self.levels[:k]
         start, cut = self.at - self.ctx * BLOCK, self.at + size
         end = self.at + sum(len(b) for b in self.blocks) if (kind == "hard" and (m.right or m.merge)) else cut
         begin = self.at
@@ -242,6 +260,10 @@ class Planner(ck.Chunker):
         # context only from audio that this piece held too
         ctx = {"hard": m.left, "pause": m.left_pause}.get(kind, 0)
         self.ctx = min(ctx, (cut - start) // BLOCK)
+        if m.snap and self.ctx and k > self.ctx + 17:
+            near = levels[k - self.ctx - 17:k - self.ctx + 17]
+            self.ctx += 17 - int(np.argmin(near)) - 1
+        self.lead = m.lead
         if n and voiced >= (1 if self.heard else ck.MIN_VOICED):
             self.heard = True
             self.found.append(Piece(start, end, begin, cut, kind, self.total))
@@ -252,7 +274,7 @@ class Planner(ck.Chunker):
         m, n, self.deciding = self.m, len(self.blocks), True
         if n >= m.soft and not any(self.speech[-m.pause:]):
             self._emit(n - m.pause // 2, "pause")
-        elif n + self.ctx >= ck.MAX_BLOCKS:
+        elif n + self.ctx + self.lead >= ck.MAX_BLOCKS:
             self._emit(n - m.merge if m.merge else self._hard(n), "hard")
         self.deciding = False
         return []
@@ -306,12 +328,12 @@ class Recognizer:
     def new_recording(self, audio):
         self.audio, self.cache = audio, {}
 
-    def frames(self, start, end, whole=False):
+    def frames(self, start, end, whole=False, lead=0):
         """Encoder output [T, 1024] of audio[start:end] plus the app's padding, and its time."""
-        key = (start, end)
+        key = (start, end, lead)
         if key not in self.cache:
-            pad = ck.PAD if whole else max(0, min(ck.PAD, ck.LIMIT - (end - start)))
-            x = np.concatenate([self.audio[start:end], np.zeros(pad, np.float32)])
+            pad = ck.PAD if whole else max(0, min(ck.PAD, ck.LIMIT - (end - start) - lead))
+            x = np.concatenate([np.zeros(lead, np.float32), self.audio[start:end], np.zeros(pad, np.float32)])
             assert whole or len(x) <= PROGRAM, len(x) / SR
             t = time.perf_counter()
             enc, n = self.model.encode(*self.model.features(x))
@@ -347,20 +369,25 @@ class Recognizer:
         m = METHODS.get(name, Method())
         parts, work, state, over = [], [], None, 0
         for i, p in enumerate(pieces):
-            frames, enc_s = self.frames(p.start, p.end, whole=name == "whole")
+            lead = m.lead * BLOCK if i else 0
+            frames, enc_s = self.frames(p.start, p.end, whole=name == "whole", lead=lead)
             t0 = time.perf_counter()
             before = pieces[i - 1].kind if i else None
             joined = i > 0 and pieces[i - 1].stop == p.begin and m.carry in ("all", before)
-            first = round((p.begin - p.start) / FRAME)
+            origin = p.start - lead
+            cut = round((p.begin - origin) / FRAME)
+            first = 0 if m.warm else cut
             # The decoder may have stepped past the cut: it goes on where it stopped.
             first += over if joined else 0
             open_end = p.kind != "hard" or p.end == p.stop  # to the end, padding included
-            stop = None if open_end or m.merge else round((p.stop - p.start) / FRAME)
+            stop = None if open_end or m.merge or m.align else round((p.stop - origin) / FRAME)
             tokens, state, t = self.decode(frames, first, stop, state if joined else None)
             over = max(0, t - stop) if stop is not None else 0
-            tokens = [(k, p.start + f * FRAME) for k, f in tokens]
+            if m.warm and not m.align:
+                tokens = [(k, f) for k, f in tokens if f >= cut]
+            tokens = [(k, origin + f * FRAME) for k, f in tokens]
             work.append(enc_s + time.perf_counter() - t0)
-            if m.merge and i and pieces[i - 1].kind == "hard":
+            if (m.merge or m.align) and before == "hard":
                 parts[-1], tokens = align(parts[-1], tokens, p.start, pieces[i - 1].end)
                 joined = True
             if joined:
@@ -481,6 +508,7 @@ def run(which, names, shard, limit=None, threads=None):
             "near": np.array([any(abs(t - c) <= NEAR_S * SR for c in cuts) for t in at], bool)}
         row = {**{key: x[key] for key in ("id", "speaker", "set", "seconds")}, "words": len(ref),
                "region_words": {r: int(v.sum()) for r, v in regions.items()}, "methods": {}}
+        text_of = {}
         for name in names:
             pieces = pieces_of(name, audio)
             parts, work = rec.transcribe(name, pieces)
@@ -496,6 +524,12 @@ def run(which, names, shard, limit=None, threads=None):
                 if pieces else 0.0,
                 "sent": [round(p.emitted / SR, 2) for p in pieces],
                 "text": " ".join(w for w, _ in timed)}
+            text_of[name] = [(p, " ".join(w for w, at in timed if p.begin <= at < p.stop)) for p in pieces]
+        for name in names:  # what went wrong where a method loses much more than the app
+            if row["methods"][name]["errors"] > row["methods"][names[0]]["errors"] + 7:
+                for p, text in text_of[name]:
+                    print(f"   {name} {x['id']} [{p.start / SR:.2f} {p.begin / SR:.2f} {p.stop / SR:.2f} "
+                          f"{p.end / SR:.2f} {p.kind}] {text}")
         results.append(row)
         print(f"{time.perf_counter() - t0:6.0f} s {x['id']} {x['seconds']:.0f} s, errors "
               + " ".join(f"{a}={b['errors']}" for a, b in row["methods"].items()), flush=True)
