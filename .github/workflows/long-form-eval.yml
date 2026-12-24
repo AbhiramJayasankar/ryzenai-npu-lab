@@ -20,8 +20,8 @@ permissions:
   contents: read
 
 env:
-  SPEAKERS: ${{ inputs.speakers || 'tune' }}
-  METHODS: ${{ inputs.methods || 'app,whole,utterances,gap_w5,gap_w6,pause_0.3_gap_w5,pause_0.2_gap_w5,smooth10_w5,smooth15_w5,smooth10_w6' }}
+  SPEAKERS: ${{ inputs.speakers || 'eval' }}
+  METHODS: ${{ inputs.methods || 'old,app,whole,utterances,pause_0.3,carry_hard,merge_1,both2_align_snap' }}
   PARAKEET_MODEL_DIR: ${{ github.workspace }}/cache/parakeet-model
   CACHE_KEY: parakeet-tdt-0.6b-v2-model-v1-longform-v2
 

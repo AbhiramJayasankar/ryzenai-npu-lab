@@ -22,10 +22,9 @@ def dictation():
                            silence(SR // 3), speech(4 * SR), silence(SR), speech(2 * SR + 123)])
 
 
-def test_default_method_cuts_where_the_app_does(monkeypatch):
-    monkeypatch.setitem(lf.METHODS, "default", lf.Method())
+def test_gap_w5_cuts_where_the_app_does():
     audio = dictation()
-    assert lf.pieces_of("default", audio) == lf.app_pieces(audio)
+    assert lf.pieces_of("gap_w5", audio) == lf.app_pieces(audio)
     assert {p.kind for p in lf.app_pieces(audio)} == {"pause", "hard", "end"}
 
 
