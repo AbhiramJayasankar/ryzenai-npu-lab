@@ -160,7 +160,7 @@ bit-identical output.
 | [`apps/npu_dictate/`](apps/npu_dictate) | Push-to-talk dictation app for Windows |
 | [`experiments/`](experiments/README.md) | Numbered experiments 001–015: write-ups, probes, validation and benchmark scripts |
 | [`docs/setup.md`](docs/setup.md) | Hardware, software versions and how to set up IRON on Windows |
-| [`tests/`](tests) | CPU-only tests run by CI: the dictation chunker, the model download and the chart renderer (the NPU code is checked on the laptop by the validation scripts) |
+| [`tests/`](tests) | CPU-only tests run by CI: the dictation chunker, the model download, the chart renderer and, on Windows, NPU Dictate from start to quit with a fake engine (the NPU code is checked on the laptop by the validation scripts) |
 | [`docs/writeup.md`](docs/writeup.md) | Technical write-up: the measurements, both designs, the hang and what is left |
 
 ## Run it

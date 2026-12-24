@@ -42,6 +42,8 @@ OUTPUTS = {"paste": "Paste (your clipboard is restored)", "type": "Type it as ke
 STATES = {"loading": "Loading", "download": "Downloading", "waiting": "Waiting", "ready": "Ready",
           "unloaded": "Unloaded", "recording": "Recording", "error": "Stopped"}
 WATCHDOG_S = 30.0  # NPU work (a piece, or the warm-up) must finish this soon
+if os.environ.get("NPU_DICTATE_TEST_WATCHDOG"):  # test hook: it can only be made shorter
+    WATCHDOG_S = min(WATCHDOG_S, float(os.environ["NPU_DICTATE_TEST_WATCHDOG"]))
 START_TIMEOUT_S = 60.0  # the engine must reach the NPU this soon after it is spawned (sleep not counted)
 RETRY_S = (10, 30, 60, 120, 300)  # waits between attempts to load the model
 MIC_REFRESH_MS = 20000  # how often the microphone list is read again while idle (~40 ms each)
@@ -1408,6 +1410,8 @@ class App:
         self.capturing = False
         self.shortcut_ok = True  # the last registration of a shortcut worked
         self.history = []
+        self.test_held = None  # test hook: whether the shortcut counts as held down (None: ask Windows)
+        self.test_state = None  # test hook: the last state written to app.log
         self.sounds = make_sounds()
         self.icon_path = APPDIR / "icon.ico"
         icon_image(COLORS["ready"], 256).save(self.icon_path, sizes=[(16, 16), (32, 32), (48, 48), (256, 256)])
@@ -1456,9 +1460,28 @@ class App:
         self.root.after(MIC_REFRESH_MS, self._mic_tick)
         if os.environ.get("NPU_DICTATE_TEST_QUIT_AFTER"):  # test hook
             self.root.after(int(float(os.environ["NPU_DICTATE_TEST_QUIT_AFTER"]) * 1000), self.quit)
-        for item in filter(None, os.environ.get("NPU_DICTATE_TEST_EVENTS", "").split(",")):  # test hook: "s:event"
-            at, name = item.split(":")
-            self.root.after(int(float(at) * 1000), lambda n=name: self.post((n,)))
+        events = os.environ.get("NPU_DICTATE_TEST_EVENTS", "")  # test hook: "s:event,s:event" or "@file"
+        if events.startswith("@"):
+            self._read_test_events(Path(events[1:]))
+        else:
+            for item in filter(None, events.split(",")):
+                at, name = item.split(":")
+                self.root.after(int(float(at) * 1000), self._test_event, name)
+
+    # ---- test hooks ---------------------------------------------------------
+    def _test_event(self, name):
+        """Posts an event. "hotkey" also counts as holding the shortcut down, until "release"."""
+        if name in ("hotkey", "release"):
+            self.test_held = name == "hotkey"
+        if name != "release":  # that one is posted by _watch_release, as for real keys
+            self.post((name,))
+
+    def _read_test_events(self, path, seen=0):
+        """Posts each line that the test appends to the file."""
+        lines = path.read_text(encoding="utf-8").split("\n")[:-1] if path.exists() else []
+        for name in lines[seen:]:
+            self._test_event(name)
+        self.root.after(50, self._read_test_events, path, max(seen, len(lines)))
 
     # ---- UI -----------------------------------------------------------------
     def _init_theme(self):
@@ -1894,6 +1917,9 @@ class App:
         s = self.settings
         key = win32.label(s["shortcut"])
         state = "recording" if self.recording else self.engine_state
+        if state != self.test_state and os.environ.get("NPU_DICTATE_TEST_OUTPUT"):  # test hook
+            self.test_state = state
+            log(f"state: {state}")
         self.pill.set(state)
         self.hero.set(key.split("+"), "capturing" if self.capturing else "pressed" if self.recording
                       else "error" if self.engine_state == "error"
@@ -2110,7 +2136,13 @@ class App:
         """Hold to talk: the recording ends when any key of the shortcut is released."""
         mods, vk = win32.parse(combo)
         keys = [(vk,)] + [win32.MOD_VKS[m] for m in win32.MOD_ORDER if mods & win32.MODS[m]]
-        while all(any(win32.key_down(v) for v in k) for k in keys):
+
+        def held():
+            if self.test_held is not None:
+                return self.test_held
+            return all(any(win32.key_down(v) for v in k) for k in keys)
+
+        while held():
             time.sleep(0.015)
         self.post(("release", session))
 

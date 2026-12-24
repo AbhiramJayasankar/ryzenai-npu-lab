@@ -92,10 +92,32 @@ needs `uv`, the XRT SDK's `pyxrt.pyd` (`cache\iron\sdk`, see
 Output: `dist\NPU Dictate\` and `dist\NPU-Dictate-<version>-win64.zip`.
 For development, `"NPU Dictate.ps1"` runs the app from the repository.
 
-Test hooks (environment variables): `NPU_DICTATE_FAKE_ENGINE=<load s>[,<s per piece>]`
-replaces the NPU engine; `NPU_DICTATE_FAKE_MIC=file.wav` plays a 16 kHz WAV as
-the microphone; `NPU_DICTATE_TEST_EVENTS=4:hotkey,12:hotkey` posts events;
-`NPU_DICTATE_TEST_OUTPUT=1` logs text instead of inserting it;
-`NPU_DICTATE_TEST_START_FAIL=1`, `NPU_DICTATE_TEST_DIE_ONCE=<file>` and
-`NPU_DICTATE_TEST_QUIT_AFTER=<s>` simulate failures and quit;
-`NPU_DICTATE_BUNDLE=<dir>` uses another bundle folder.
+## Tests
+
+```
+python -m pytest tests/test_app_scenarios.py
+```
+
+starts the app about 20 times with a fake engine, a WAV file as the microphone
+and a tiny model bundle, and checks `app.log` and `engine.log` (Windows only,
+about 2 minutes). It needs the packages in `requirements.txt` and `pytest`,
+never loads the NPU runtime, and keeps its settings and logs in a temporary
+folder. Quit NPU Dictate first: only one copy can run. GitHub Actions runs it
+on `windows-latest` for every pull request.
+
+The hooks it uses are environment variables:
+
+| Variable | Effect |
+| --- | --- |
+| `NPU_DICTATE_FAKE_ENGINE=<load s>[,<s per piece>]` | replaces the NPU engine; each piece comes back as its length |
+| `NPU_DICTATE_FAKE_MIC=<file.wav>` | plays a 16 kHz WAV as the microphone, then silence |
+| `NPU_DICTATE_TEST_EVENTS=4:hotkey,12:hotkey` | posts events that many seconds after the start: `hotkey`, `release` (ends hold to talk), `show`, `quit` |
+| `NPU_DICTATE_TEST_EVENTS=@<file>` | posts each line appended to the file as an event |
+| `NPU_DICTATE_TEST_OUTPUT=1` | logs the text, and each change of state, in `app.log` instead of inserting text |
+| `NPU_DICTATE_TEST_START_FAIL=1` or `=<file>` | the model cannot be loaded: always, or while the file exists |
+| `NPU_DICTATE_TEST_DIE_ONCE=<file>` | the engine process deletes the file and exits at its start |
+| `NPU_DICTATE_TEST_WATCHDOG=<s>` | a shorter watchdog on NPU work (never longer than the normal 30 s) |
+| `NPU_DICTATE_TEST_QUIT_AFTER=<s>` | quits the app |
+| `NPU_DICTATE_BUNDLE=<dir>` | another model bundle folder |
+| `NPU_DICTATE_TEST_RELEASE=<url>/` | downloads the model from another address |
+| `NPU_DICTATE_TEST_MANIFEST=<file>` | another list of model files (ignored by the packaged app) |

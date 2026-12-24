@@ -19,13 +19,16 @@ HERE = Path(__file__).resolve().parent
 FROZEN = getattr(sys, "frozen", False)
 RESOURCES = Path(getattr(sys, "_MEIPASS", HERE))
 REPO_BUNDLE = HERE.parents[1] / "cache" / "npu_dictate_bundle"
-RELEASE = "https://github.com/AbhiramJayasankar/ryzenai-npu-lab/releases/download/model-v1/"
+RELEASE = (os.environ.get("NPU_DICTATE_TEST_RELEASE")  # test hook: another server, the same checks
+           or "https://github.com/AbhiramJayasankar/ryzenai-npu-lab/releases/download/model-v1/")
 LOCAL = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "NPU Dictate" / "model-v1"
 
 
 def manifest():
     """The manifest this app was built with."""
     p = RESOURCES / "manifest.json" if FROZEN else REPO_BUNDLE / "manifest.json"
+    if not FROZEN and os.environ.get("NPU_DICTATE_TEST_MANIFEST"):  # test hook, never in the packaged app
+        p = Path(os.environ["NPU_DICTATE_TEST_MANIFEST"])
     return json.loads(p.read_text(encoding="utf-8"))
 
 
