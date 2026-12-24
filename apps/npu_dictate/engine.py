@@ -35,6 +35,12 @@ NEED_COMMIT_MB = 1536
 MUTEX = "Local\\NPU-Dictate-engine"
 
 
+def _start_fail_hook():
+    """Test hook NPU_DICTATE_TEST_START_FAIL: 1 fails every start, a file name fails while that file exists."""
+    v = os.environ.get("NPU_DICTATE_TEST_START_FAIL")
+    return bool(v) and (v == "1" or os.path.exists(v))
+
+
 def memory_mb():
     """(available physical, available commit) in MB."""
     class MEMORYSTATUSEX(ctypes.Structure):
@@ -130,7 +136,7 @@ def serve(inq, outq, log_path, bundle, stop=None, npu_started=None):
             return _exit(0)
         phys, commit = memory_mb()
         print(f"memory: {phys} MB available, {commit} MB commit available")
-        if os.environ.get("NPU_DICTATE_TEST_START_FAIL") or commit < NEED_COMMIT_MB:  # test hook
+        if _start_fail_hook() or commit < NEED_COMMIT_MB:  # test hook
             # Checked before the device is opened: a failed hw_context is avoided entirely.
             outq.put(("start_failed", f"not enough memory for the NPU model (Windows can promise only "
                                       f"{commit} MB more; it needs {NEED_COMMIT_MB} MB)", True))
@@ -223,17 +229,23 @@ def _fake(inq, outq, stop, npu_started=None):
     """Engine stand-in for testing the app without the NPU: "speech" is
     reported as its length. NPU_DICTATE_FAKE_ENGINE=<load seconds>[,<seconds per piece>]."""
     load, _, per = os.environ["NPU_DICTATE_FAKE_ENGINE"].partition(",")
+    if _start_fail_hook():
+        outq.put(("start_failed", "not enough memory for the NPU model (test hook)", True))
+        return _exit(0)
     outq.put(("npu",))
     if npu_started is not None:
         npu_started.set()
     time.sleep(float(load or 0))
+    print("ready (fake engine)")
     outq.put(("ready", float(load or 0)))
     while True:
         msg = _get(inq, stop)
         if msg is None or msg[0] == "quit":
             return _exit(0)
         _, session, index, audio = msg
+        print(f"{session}.{index} started")
         outq.put(("busy", session, index))
         time.sleep(float(per or 0.2))
+        print(f"{session}.{index} finished")
         outq.put(("text", session, index, f"piece {index} {len(audio) / 16000:.1f} s", len(audio) / 16000,
                   0.0, 0.0))

@@ -18,3 +18,14 @@ jobs:
       - run: ruff check --select E9,F63,F7,F82 .
       - run: python -m compileall -q apps experiments scripts docs tests
       - run: pytest -q tests
+
+  app-scenarios:  # NPU Dictate with its fake engine: no NPU, no model
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install -r apps/npu_dictate/requirements.txt pytest
+      - run: pytest -v --durations=0 --durations-min=1 tests/test_app_scenarios.py

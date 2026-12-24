@@ -224,7 +224,7 @@ def main():
     texts = json.loads((ROOT / "cache" / "014" / "llm_text_ids.json").read_text())
     print(f"checkpoint read in {time.perf_counter() - t0:.1f} s; {sum(len(x['ids']) for x in texts)} text tokens",
           flush=True)
-    results, base = {}, {}
+    results, base, ref_model = {}, {}, None  # ref_model: the bf16 model, set by the first variant
     with torch.inference_mode():
         for name, fmt in VARIANTS.items():
             if name not in names:
