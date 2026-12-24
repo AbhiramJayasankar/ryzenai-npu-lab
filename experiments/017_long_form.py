@@ -48,11 +48,12 @@ NEAR_S = 1.5  # "near a cut": within this many seconds of it
 
 # -- recordings ------------------------------------------------------------------
 def shorten_pauses(x, keep_s=TIGHT_S, win_s=0.01):
-    """x with every pause longer than keep_s cut down to keep_s (its two ends stay)."""
+    """x with every pause longer than keep_s cut down to keep_s (its two ends stay), and the
+    kept stretches as (first, last + 1) samples of x."""
     w, keep = int(win_s * SR), int(round(keep_s / win_s))
     n = len(x) // w
     if n == 0:
-        return x
+        return x, [(0, len(x))]
     level = np.sqrt(np.mean(np.square(x[:n * w].reshape(n, w), dtype=np.float64), axis=1))
     quiet = level < max(3.0 * np.percentile(level, 5), 0.05 * np.percentile(level, 95))
     out, i, last = [], 0, 0
@@ -65,11 +66,11 @@ def shorten_pauses(x, keep_s=TIGHT_S, win_s=0.01):
             j += 1
         if j - i > keep:
             a, b = (i + keep // 2) * w, (j - (keep - keep // 2)) * w
-            out.append(x[last:a])
+            out.append((last, a))
             last = b
         i = j
-    out.append(x[last:])
-    return np.concatenate(out)
+    out.append((last, len(x)))
+    return np.concatenate([x[a:b] for a, b in out]), out
 
 
 def speakers(which, items):
@@ -116,11 +117,14 @@ def prepare():
             for n, g in enumerate(groups):
                 name = f"{utts[g[0]][0]}_{len(g)}"
                 x = np.concatenate([audio[i] for i in g])
+                ends = np.cumsum([len(audio[i]) for i in g])
                 for kind in SETS:
-                    y = x if kind == "natural" else shorten_pauses(x)
+                    y, kept = (x, [(0, len(x))]) if kind == "natural" else shorten_pauses(x)
+                    joins = [sum(max(0, min(b, e) - a) for a, b in kept) for e in ends]
                     np.save(OUT / f"{name}_{kind}.npy", (y * 32767).round().astype(np.int16))
                     items.append({"id": f"{name}_{kind}", "speaker": spk, "set": kind, "utterances": len(g),
-                                  "seconds": len(y) / SR, "ref": " ".join(utts[i][1] for i in g)})
+                                  "seconds": len(y) / SR,
+                                  "utterance_ends": [int(e) for e in joins], "ref": " ".join(utts[i][1] for i in g)})
     (OUT / "recordings.json").write_text(json.dumps(items, indent=1))
     for kind in SETS:
         s = np.array([x["seconds"] for x in items if x["set"] == kind])
@@ -201,8 +205,14 @@ METHODS = {
     "both1_warm_snap_lead_0.3": replace(BOTH, left=33, warm=True, snap=True, lead=10),
     "gap_w4": Method(smooth=4, window=133, gap=True),
     "gap_w5_long": Method(smooth=1, window=167, gap=True),
+    "gap_w6": Method(smooth=4, window=200, gap=True),
+    "pause_0.3_gap_w5": Method(pause=10, smooth=4, window=167, gap=True),
+    "pause_0.2_gap_w5": Method(pause=7, smooth=4, window=167, gap=True),
+    "smooth10_w5": Method(smooth=10, window=167),
+    "smooth15_w5": Method(smooth=15, window=167),
+    "smooth10_w6": Method(smooth=10, window=200),
 }
-SWEEP = ["app", "whole", *METHODS]
+SWEEP = ["app", "whole", "utterances", *METHODS]
 
 
 class Traced(ck.Chunker):
@@ -305,7 +315,9 @@ class Planner(ck.Chunker):
         return []
 
 
-def pieces_of(name, audio):
+def pieces_of(name, audio, ends=()):
+    if name == "utterances":  # as LibriSpeech was cut, in the pauses between the sentences
+        return [Piece(a, b, a, b, "pause", b) for a, b in zip([0, *ends[:-1]], ends)]
     if name == "whole":
         return [Piece(0, len(audio), 0, len(audio), "end", len(audio))]
     if name == "app":
@@ -370,7 +382,7 @@ class Recognizer:
         parts, work, state, over = [], [], None, 0
         for i, p in enumerate(pieces):
             lead = m.lead * BLOCK if i else 0
-            frames, enc_s = self.frames(p.start, p.end, whole=name == "whole", lead=lead)
+            frames, enc_s = self.frames(p.start, p.end, whole=name in ("whole", "utterances"), lead=lead)
             t0 = time.perf_counter()
             before = pieces[i - 1].kind if i else None
             joined = i > 0 and pieces[i - 1].stop == p.begin and m.carry in ("all", before)
@@ -470,6 +482,15 @@ def alignment(ref, hyp):
     return pairs, errors
 
 
+def skips(pairs, least=5):
+    """How often at least this many reference words in a row are missing."""
+    n = run = 0
+    for i, j in pairs:
+        run = run + 1 if j is None else 0
+        n += run == least
+    return n
+
+
 def norm_words(timed):
     """Timed words -> normalized words with their times (one word may become several)."""
     import parakeet_pipeline as pp
@@ -510,14 +531,18 @@ def run(which, names, shard, limit=None, threads=None):
                "region_words": {r: int(v.sum()) for r, v in regions.items()}, "methods": {}}
         text_of = {}
         for name in names:
-            pieces = pieces_of(name, audio)
+            pieces = pieces_of(name, audio, x["utterance_ends"])
             parts, work = rec.transcribe(name, pieces)
             timed = rec.words(parts)
-            _, errors = alignment(ref, [w for w, _ in norm_words(timed)])
+            pairs, errors = alignment(ref, [w for w, _ in norm_words(timed)])
+            if name in ("app", "gap_w5", "utterances") and skips(pairs):
+                missing = [i for i, j in pairs if j is None and i is not None]
+                print(f"   {name} {x['id']} skipped", [f"{at[i] / SR:.1f}:{ref[i]}" for i in missing],
+                      [(round(p.begin / SR, 2), p.kind) for p in pieces])
             fmt = alignment([w for w, _ in whole], [w for w, _ in timed])[1].sum()
             row["methods"][name] = {
                 "errors": int(errors.sum()), **{r: int(errors[v].sum()) for r, v in regions.items()},
-                "format": int(fmt), "whole_words": len(whole), "pieces": len(pieces),
+                "skips": skips(pairs), "format": int(fmt), "whole_words": len(whole), "pieces": len(pieces),
                 "hard_cuts": sum(p.kind == "hard" for p in pieces),
                 "encoded_s": round(sum(p.end - p.start for p in pieces) / SR, 2),
                 "work_s": [round(w, 3) for w in work], "last_s": round((pieces[-1].end - pieces[-1].start) / SR, 2)
@@ -562,11 +587,11 @@ def report(which, base="app"):
         out = {"recordings": len(sub), "minutes": round(minutes, 1), "words": words, "region_words": rw, "methods": {}}
         print(f"\n{label}: {len(sub)} recordings, {minutes:.1f} min, {words} words; {rw['hard']} in the app's "
               f"hard-cut pieces, {rw['near']} within {NEAR_S} s of its hard cuts")
-        print(f"{'method':24s}  WER   vs app [95%]          hard   near  format  pieces/min hard/min enc s/min "
+        print(f"{'method':24s}  WER   vs app [95%]          hard   near  skips  format  pieces/min hard/min enc s/min "
               "piece ms (cloud CPU)")
         for name in names:
             m = [r["methods"][name] for r in sub]
-            tot = {k: sum(x[k] for x in m) for k in ("errors", "hard", "near", "format", "whole_words", "pieces",
+            tot = {k: sum(x[k] for x in m) for k in ("errors", "hard", "near", "skips", "format", "whole_words", "pieces",
                                                      "hard_cuts", "encoded_s")}
             work = [w for x in m for w in x["work_s"]]
             res = {"wer": round(100 * tot["errors"] / words, 3), "errors": tot["errors"],
@@ -574,6 +599,7 @@ def report(which, base="app"):
                    "vs_app_95": bootstrap(sub, name, base),
                    "hard_wer": round(100 * tot["hard"] / max(rw["hard"], 1), 3),
                    "near_wer": round(100 * tot["near"] / max(rw["near"], 1), 3),
+                   "skips": tot["skips"],
                    "format_diff": round(100 * tot["format"] / tot["whole_words"], 3),
                    "pieces_per_min": round(tot["pieces"] / minutes, 2),
                    "hard_cuts_per_min": round(tot["hard_cuts"] / minutes, 2),
@@ -583,7 +609,7 @@ def report(which, base="app"):
             out["methods"][name] = res
             print(f"{name:24s} {res['wer']:5.2f}  {res['vs_app']:+5.2f} [{res['vs_app_95'][0]:+.2f}, "
                   f"{res['vs_app_95'][1]:+.2f}]  {res['hard_wer']:5.2f}  {res['near_wer']:5.2f}  "
-                  f"{res['format_diff']:5.2f}  {res['pieces_per_min']:6.2f}  {res['hard_cuts_per_min']:6.2f}  "
+                  f"{res['skips']:4d}  {res['format_diff']:6.2f}  {res['pieces_per_min']:6.2f}  {res['hard_cuts_per_min']:6.2f}  "
                   f"{res['encoded_s_per_min']:6.1f}  {res['piece_ms_median_cloud_cpu']:5d}")
         summary["sets"][label] = out
     summary["machine"] = os.environ.get("MACHINE", "")

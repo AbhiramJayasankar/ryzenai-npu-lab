@@ -44,7 +44,8 @@ def test_pieces_fit_the_npu_and_cover_the_recording(name):
 
 def test_shortened_pauses():
     audio = np.concatenate([speech(2 * SR), silence(SR), speech(2 * SR)])
-    out = lf.shorten_pauses(audio)
+    out, kept = lf.shorten_pauses(audio)
+    assert sum(b - a for a, b in kept) == len(out)
     assert abs(len(out) - 4.2 * SR) <= 0.05 * SR
     np.testing.assert_array_equal(out[:2 * SR - 5000], audio[:2 * SR - 5000])
     np.testing.assert_array_equal(out[-2 * SR + 5000:], audio[-2 * SR + 5000:])
@@ -63,6 +64,12 @@ def test_errors_are_charged_to_reference_words():
     assert lf.alignment(ref, "cat sat on mat".split())[1].tolist() == [1, 0, 0, 0, 1, 0]
     assert lf.alignment(ref, [])[1].tolist() == [1] * 6
     assert lf.alignment([], ["a"])[1].tolist() == [1]
+
+
+def test_skipped_stretches():
+    ref = list("abcdefghijklm")
+    assert lf.skips(lf.alignment(ref, list("abcijklm"))[0]) == 1  # five in a row
+    assert lf.skips(lf.alignment(ref, list("abcdijklm"))[0]) == 0  # four
 
 
 def test_overlapping_tokens_are_joined_once():

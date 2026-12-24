@@ -21,9 +21,9 @@ permissions:
 
 env:
   SPEAKERS: ${{ inputs.speakers || 'tune' }}
-  METHODS: ${{ inputs.methods || 'app,whole,merge_1,left1_carry,both1,both1_carry,both1_warm,both2_warm,both1_warm_snap,both2_warm_snap,both1_align,both1_align_snap,both2_align_snap,lead_0.3,gap_w5,gap_w5_lead_0.3,both1_warm_snap_lead_0.3,gap_w4,gap_w5_long' }}
+  METHODS: ${{ inputs.methods || 'app,whole,utterances,gap_w5,gap_w6,pause_0.3_gap_w5,pause_0.2_gap_w5,smooth10_w5,smooth15_w5,smooth10_w6' }}
   PARAKEET_MODEL_DIR: ${{ github.workspace }}/cache/parakeet-model
-  CACHE_KEY: parakeet-tdt-0.6b-v2-model-v1-longform-v1
+  CACHE_KEY: parakeet-tdt-0.6b-v2-model-v1-longform-v2
 
 jobs:
   prepare:
