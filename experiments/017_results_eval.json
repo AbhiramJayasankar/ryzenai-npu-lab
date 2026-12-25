@@ -1,0 +1,82 @@
+{
+ "speakers": 30,
+ "sets": {
+  "natural": {
+   "recordings": 237,
+   "minutes": 234.4,
+   "words": 38490,
+   "region_words": {
+    "hard": 21211,
+    "near": 7476
+   },
+   "methods": {
+    "old": {"wer": 2.112, "errors": 813, "vs_old": 0.0, "vs_old_95": [0.0, 0.0], "hard_wer": 2.263, "near_wer": 2.702, "skips": 2, "format_diff": 4.999, "pieces_per_min": 7.71, "hard_cuts_per_min": 3.78, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 845, "last_piece_ms_median_cloud_cpu": 641},
+    "app": {"wer": 1.871, "errors": 720, "vs_old": -0.242, "vs_old_95": [-0.41, -0.1], "hard_wer": 1.801, "near_wer": 1.899, "skips": 0, "format_diff": 4.006, "pieces_per_min": 8.25, "hard_cuts_per_min": 4.07, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 806, "last_piece_ms_median_cloud_cpu": 685},
+    "whole": {"wer": 2.492, "errors": 959, "vs_old": 0.379, "vs_old_95": [-0.36, 1.37], "hard_wer": 2.249, "near_wer": 2.113, "skips": 2, "format_diff": 3.928, "pieces_per_min": 1.01, "hard_cuts_per_min": 0.0, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 5324, "last_piece_ms_median_cloud_cpu": 5324},
+    "utterances": {"wer": 1.884, "errors": 725, "vs_old": -0.229, "vs_old_95": [-0.42, -0.07], "hard_wer": 1.801, "near_wer": 1.873, "skips": 0, "format_diff": 0.0, "pieces_per_min": 8.16, "hard_cuts_per_min": 0.0, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 619, "last_piece_ms_median_cloud_cpu": 874},
+    "pause_0.3": {"wer": 2.065, "errors": 795, "vs_old": -0.047, "vs_old_95": [-0.22, 0.09], "hard_wer": 2.103, "near_wer": 2.261, "skips": 1, "format_diff": 4.911, "pieces_per_min": 8.32, "hard_cuts_per_min": 1.3, "encoded_s_per_min": 59.9, "piece_ms_median_cloud_cpu": 802, "last_piece_ms_median_cloud_cpu": 604},
+    "carry_hard": {"wer": 2.868, "errors": 1104, "vs_old": 0.756, "vs_old_95": [0.27, 1.34], "hard_wer": 3.116, "near_wer": 4.856, "skips": 19, "format_diff": 5.321, "pieces_per_min": 7.71, "hard_cuts_per_min": 3.78, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 845, "last_piece_ms_median_cloud_cpu": 632},
+    "merge_1": {"wer": 2.616, "errors": 1007, "vs_old": 0.504, "vs_old_95": [0.14, 0.92], "hard_wer": 2.786, "near_wer": 3.09, "skips": 15, "format_diff": 4.84, "pieces_per_min": 7.58, "hard_cuts_per_min": 3.61, "encoded_s_per_min": 63.6, "piece_ms_median_cloud_cpu": 883, "last_piece_ms_median_cloud_cpu": 555},
+    "both2_align_snap": {"wer": 2.253, "errors": 867, "vs_old": 0.14, "vs_old_95": [-0.15, 0.44], "hard_wer": 2.447, "near_wer": 2.729, "skips": 10, "format_diff": 4.04, "pieces_per_min": 8.9, "hard_cuts_per_min": 5.23, "encoded_s_per_min": 79.5, "piece_ms_median_cloud_cpu": 899, "last_piece_ms_median_cloud_cpu": 716}
+   }
+  },
+  "tight": {
+   "recordings": 237,
+   "minutes": 208.8,
+   "words": 38490,
+   "region_words": {
+    "hard": 33296,
+    "near": 11780
+   },
+   "methods": {
+    "old": {"wer": 2.071, "errors": 797, "vs_old": 0.0, "vs_old_95": [0.0, 0.0], "hard_wer": 2.084, "near_wer": 2.691, "skips": 1, "format_diff": 5.775, "pieces_per_min": 7.43, "hard_cuts_per_min": 6.1, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 862, "last_piece_ms_median_cloud_cpu": 638},
+    "app": {"wer": 1.975, "errors": 760, "vs_old": -0.096, "vs_old_95": [-0.21, 0.02], "hard_wer": 1.982, "near_wer": 2.19, "skips": 0, "format_diff": 4.746, "pieces_per_min": 7.92, "hard_cuts_per_min": 6.58, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 824, "last_piece_ms_median_cloud_cpu": 638},
+    "whole": {"wer": 1.811, "errors": 697, "vs_old": -0.26, "vs_old_95": [-0.38, -0.15], "hard_wer": 1.826, "near_wer": 1.927, "skips": 0, "format_diff": 4.016, "pieces_per_min": 1.14, "hard_cuts_per_min": 0.0, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 4734, "last_piece_ms_median_cloud_cpu": 4734},
+    "utterances": {"wer": 1.902, "errors": 732, "vs_old": -0.169, "vs_old_95": [-0.28, -0.06], "hard_wer": 1.922, "near_wer": 2.037, "skips": 0, "format_diff": 0.0, "pieces_per_min": 9.16, "hard_cuts_per_min": 0.0, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 563, "last_piece_ms_median_cloud_cpu": 824},
+    "pause_0.3": {"wer": 2.084, "errors": 802, "vs_old": 0.013, "vs_old_95": [-0.01, 0.03], "hard_wer": 2.081, "near_wer": 2.632, "skips": 1, "format_diff": 5.842, "pieces_per_min": 7.53, "hard_cuts_per_min": 5.39, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 848, "last_piece_ms_median_cloud_cpu": 633},
+    "carry_hard": {"wer": 3.055, "errors": 1176, "vs_old": 0.985, "vs_old_95": [0.69, 1.31], "hard_wer": 2.781, "near_wer": 4.728, "skips": 22, "format_diff": 6.39, "pieces_per_min": 7.43, "hard_cuts_per_min": 6.1, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 858, "last_piece_ms_median_cloud_cpu": 619},
+    "merge_1": {"wer": 3.546, "errors": 1365, "vs_old": 1.476, "vs_old_95": [0.97, 2.02], "hard_wer": 3.523, "near_wer": 3.565, "skips": 37, "format_diff": 6.388, "pieces_per_min": 7.15, "hard_cuts_per_min": 5.8, "encoded_s_per_min": 65.7, "piece_ms_median_cloud_cpu": 905, "last_piece_ms_median_cloud_cpu": 584},
+    "both2_align_snap": {"wer": 2.497, "errors": 961, "vs_old": 0.426, "vs_old_95": [0.05, 0.88], "hard_wer": 2.43, "near_wer": 2.75, "skips": 17, "format_diff": 4.775, "pieces_per_min": 9.41, "hard_cuts_per_min": 8.09, "encoded_s_per_min": 89.8, "piece_ms_median_cloud_cpu": 918, "last_piece_ms_median_cloud_cpu": 731}
+   }
+  },
+  "both": {
+   "recordings": 474,
+   "minutes": 443.2,
+   "words": 76980,
+   "region_words": {
+    "hard": 54507,
+    "near": 19256
+   },
+   "methods": {
+    "old": {"wer": 2.091, "errors": 1610, "vs_old": 0.0, "vs_old_95": [0.0, 0.0], "hard_wer": 2.154, "near_wer": 2.695, "skips": 3, "format_diff": 5.387, "pieces_per_min": 7.58, "hard_cuts_per_min": 4.87, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 852, "last_piece_ms_median_cloud_cpu": 640},
+    "app": {"wer": 1.923, "errors": 1480, "vs_old": -0.169, "vs_old_95": [-0.28, -0.07], "hard_wer": 1.912, "near_wer": 2.077, "skips": 0, "format_diff": 4.376, "pieces_per_min": 8.1, "hard_cuts_per_min": 5.25, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 812, "last_piece_ms_median_cloud_cpu": 668},
+    "whole": {"wer": 2.151, "errors": 1656, "vs_old": 0.06, "vs_old_95": [-0.35, 0.58], "hard_wer": 1.991, "near_wer": 1.999, "skips": 2, "format_diff": 3.972, "pieces_per_min": 1.07, "hard_cuts_per_min": 0.0, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 5018, "last_piece_ms_median_cloud_cpu": 5018},
+    "utterances": {"wer": 1.893, "errors": 1457, "vs_old": -0.199, "vs_old_95": [-0.33, -0.09], "hard_wer": 1.875, "near_wer": 1.973, "skips": 0, "format_diff": 0.0, "pieces_per_min": 8.63, "hard_cuts_per_min": 0.0, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 589, "last_piece_ms_median_cloud_cpu": 847},
+    "pause_0.3": {"wer": 2.075, "errors": 1597, "vs_old": -0.017, "vs_old_95": [-0.11, 0.06], "hard_wer": 2.09, "near_wer": 2.488, "skips": 2, "format_diff": 5.376, "pieces_per_min": 7.95, "hard_cuts_per_min": 3.22, "encoded_s_per_min": 59.9, "piece_ms_median_cloud_cpu": 825, "last_piece_ms_median_cloud_cpu": 613},
+    "carry_hard": {"wer": 2.962, "errors": 2280, "vs_old": 0.87, "vs_old_95": [0.59, 1.2], "hard_wer": 2.912, "near_wer": 4.778, "skips": 41, "format_diff": 5.856, "pieces_per_min": 7.58, "hard_cuts_per_min": 4.87, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 851, "last_piece_ms_median_cloud_cpu": 630},
+    "merge_1": {"wer": 3.081, "errors": 2372, "vs_old": 0.99, "vs_old_95": [0.7, 1.29], "hard_wer": 3.236, "near_wer": 3.381, "skips": 52, "format_diff": 5.614, "pieces_per_min": 7.38, "hard_cuts_per_min": 4.64, "encoded_s_per_min": 64.6, "piece_ms_median_cloud_cpu": 894, "last_piece_ms_median_cloud_cpu": 564},
+    "both2_align_snap": {"wer": 2.375, "errors": 1828, "vs_old": 0.283, "vs_old_95": [0.02, 0.57], "hard_wer": 2.436, "near_wer": 2.742, "skips": 27, "format_diff": 4.407, "pieces_per_min": 9.14, "hard_cuts_per_min": 6.58, "encoded_s_per_min": 84.3, "piece_ms_median_cloud_cpu": 909, "last_piece_ms_median_cloud_cpu": 722}
+   }
+  },
+  "noisy": {
+   "recordings": 237,
+   "minutes": 208.8,
+   "words": 38490,
+   "region_words": {
+    "hard": 23401,
+    "near": 8321
+   },
+   "methods": {
+    "old": {"wer": 2.803, "errors": 1079, "vs_old": 0.0, "vs_old_95": [0.0, 0.0], "hard_wer": 2.513, "near_wer": 3.774, "skips": 3, "format_diff": 6.23, "pieces_per_min": 7.77, "hard_cuts_per_min": 4.25, "encoded_s_per_min": 59.9, "piece_ms_median_cloud_cpu": 828, "last_piece_ms_median_cloud_cpu": 635},
+    "app": {"wer": 2.712, "errors": 1044, "vs_old": -0.091, "vs_old_95": [-0.32, 0.13], "hard_wer": 2.47, "near_wer": 2.536, "skips": 3, "format_diff": 5.941, "pieces_per_min": 8.31, "hard_cuts_per_min": 4.7, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 812, "last_piece_ms_median_cloud_cpu": 640},
+    "whole": {"wer": 1.933, "errors": 744, "vs_old": -0.87, "vs_old_95": [-1.09, -0.68], "hard_wer": 1.833, "near_wer": 2.007, "skips": 0, "format_diff": 4.073, "pieces_per_min": 1.14, "hard_cuts_per_min": 0.0, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 5438, "last_piece_ms_median_cloud_cpu": 5438},
+    "utterances": {"wer": 2.211, "errors": 851, "vs_old": -0.592, "vs_old_95": [-0.83, -0.39], "hard_wer": 2.098, "near_wer": 2.163, "skips": 0, "format_diff": 0.0, "pieces_per_min": 9.16, "hard_cuts_per_min": 0.0, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 578, "last_piece_ms_median_cloud_cpu": 863},
+    "pause_0.3": {"wer": 2.879, "errors": 1108, "vs_old": 0.075, "vs_old_95": [-0.14, 0.27], "hard_wer": 2.628, "near_wer": 2.74, "skips": 2, "format_diff": 6.871, "pieces_per_min": 9.05, "hard_cuts_per_min": 0.45, "encoded_s_per_min": 60.0, "piece_ms_median_cloud_cpu": 759, "last_piece_ms_median_cloud_cpu": 474},
+    "carry_hard": {"wer": 3.72, "errors": 1432, "vs_old": 0.917, "vs_old_95": [0.66, 1.19], "hard_wer": 3.581, "near_wer": 7.451, "skips": 19, "format_diff": 6.912, "pieces_per_min": 7.77, "hard_cuts_per_min": 4.25, "encoded_s_per_min": 59.9, "piece_ms_median_cloud_cpu": 830, "last_piece_ms_median_cloud_cpu": 620},
+    "merge_1": {"wer": 3.193, "errors": 1229, "vs_old": 0.39, "vs_old_95": [-0.05, 0.87], "hard_wer": 3.158, "near_wer": 3.185, "skips": 17, "format_diff": 5.71, "pieces_per_min": 7.54, "hard_cuts_per_min": 4.07, "encoded_s_per_min": 64.0, "piece_ms_median_cloud_cpu": 886, "last_piece_ms_median_cloud_cpu": 583},
+    "both2_align_snap": {"wer": 2.533, "errors": 975, "vs_old": -0.27, "vs_old_95": [-0.46, -0.06], "hard_wer": 2.282, "near_wer": 2.476, "skips": 6, "format_diff": 4.781, "pieces_per_min": 9.04, "hard_cuts_per_min": 5.86, "encoded_s_per_min": 81.9, "piece_ms_median_cloud_cpu": 905, "last_piece_ms_median_cloud_cpu": 733}
+   }
+  }
+ },
+ "machine": "GitHub-hosted ubuntu-latest, 4 vCPU"
+}

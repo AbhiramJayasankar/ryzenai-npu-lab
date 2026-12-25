@@ -18,7 +18,8 @@ in experiment 011: 10 to choose a method ("tune"), the other 30 to measure it ("
 run transcribes each recording with each method; report prints the tables and
 writes experiments/017_results_<speakers>.json. "app" is the Chunker of
 apps/npu_dictate itself; "old" is its rule up to version 1.2.0. A
-third version of the recordings, "noisy", is "tight" with steady noise 15 dB below the speech.
+third version of the recordings, "noisy", is "tight" with steady noise 15 dB below
+the speech.
 """
 
 import argparse
@@ -649,8 +650,16 @@ def report(which, base="old"):
         summary["sets"][label] = out
     summary["machine"] = os.environ.get("MACHINE", "")
     path = ROOT / "experiments" / f"017_results_{which}.json"
-    path.write_text(json.dumps(summary, indent=1) + "\n")
+    path.write_text(compact(summary) + "\n")
     return rows, summary
+
+
+def compact(x, depth=0):
+    """JSON with one line per method."""
+    if not isinstance(x, dict) or depth == 4:
+        return json.dumps(x)
+    pad = " " * (depth + 1)
+    return "{\n" + ",\n".join(f"{pad}{json.dumps(k)}: {compact(v, depth + 1)}" for k, v in x.items()) + "\n" + pad[1:] + "}"
 
 
 def main():

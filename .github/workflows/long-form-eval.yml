@@ -12,16 +12,13 @@ on:
       methods:
         description: '"sweep" or method names separated by commas'
         default: old,app,whole,utterances,pause_0.3,carry_hard,merge_1,both2_align_snap
-  push:
-    branches: [claude/project-thread-mhm41f]
-    paths: [.github/workflows/long-form-eval.yml]
 
 permissions:
   contents: read
 
 env:
-  SPEAKERS: ${{ inputs.speakers || 'tune' }}
-  METHODS: ${{ inputs.methods || 'old,whole,utterances,pause_0.3,smooth_w5,smooth10_w5,gap_w5,gap_quiet1.5,gap_quiet2,gap_quiet3,gap_floor1.5,gap_floor2' }}
+  SPEAKERS: ${{ inputs.speakers }}
+  METHODS: ${{ inputs.methods }}
   PARAKEET_MODEL_DIR: ${{ github.workspace }}/cache/parakeet-model
   CACHE_KEY: parakeet-tdt-0.6b-v2-model-v1-longform-v2
 
