@@ -2,9 +2,10 @@
 
 Pieces are sent to the engine while you are still speaking, so only the last
 piece is left to transcribe when the recording stops. A piece ends at a pause
-(>= 0.6 s of silence once it holds 6 s of audio), or, at 10 s, at the quietest
-point of its last 3 s. A recording without speech yields nothing; once speech
-was heard, even a short last piece is kept (it may end a cut word).
+(>= 0.6 s of silence once it holds 6 s of audio), or, at 10 s, in the middle of
+the longest gap between words in its last 5 s (experiment 017). A recording
+without speech yields nothing; once speech was heard, even a short last piece is
+kept (it may end a cut word).
 """
 
 from collections import deque
@@ -15,7 +16,8 @@ SR = 16000
 BLOCK = 480  # 30 ms
 SOFT_BLOCKS = int(6.0 * SR / BLOCK)
 MAX_BLOCKS = int(10.0 * SR / BLOCK)
-CUT_BLOCKS = int(3.0 * SR / BLOCK)
+CUT_BLOCKS = int(5.0 * SR / BLOCK)  # a piece that reaches 10 s is cut in this last part of it
+GAP_BLOCKS = 4  # 0.12 s without speech: a gap between words, not inside one
 PAUSE_BLOCKS = 20  # 0.6 s
 MIN_VOICED = 6  # 0.18 s of speech
 MIN_RMS = 0.004
@@ -86,8 +88,23 @@ class Chunker:
         if n >= SOFT_BLOCKS and not any(self.speech[-PAUSE_BLOCKS:]):
             return self._emit(n - PAUSE_BLOCKS // 2)
         if n >= MAX_BLOCKS:
-            return self._emit(n - CUT_BLOCKS + int(np.argmin(self.levels[-CUT_BLOCKS:])) + 1)
+            return self._emit(self._cut())
         return []
+
+    def _cut(self):
+        """Where to cut without a pause: how many blocks the piece keeps. A piece that starts
+        inside a word or right after one can make Parakeet skip to the next sentence, so the
+        cut goes into the middle of the longest gap, not to the quietest single block."""
+        first = len(self.blocks) - CUT_BLOCKS
+        longest = start = run = 0
+        for i, voiced in enumerate(self.speech[first:]):
+            run = 0 if voiced else run + 1
+            if run >= max(longest, GAP_BLOCKS):  # of equal gaps the last
+                longest, start = run, i + 1 - run
+        if not longest:  # no gap (fast speech, a noisy room): the quietest stretch of that length
+            power = np.convolve(np.square(self.levels[first:]), np.ones(GAP_BLOCKS), "valid")
+            longest, start = GAP_BLOCKS, int(np.argmin(power))
+        return first + start + (longest + 1) // 2
 
     def _emit(self, k):
         piece, voiced = self.blocks[:k], sum(self.speech[:k])

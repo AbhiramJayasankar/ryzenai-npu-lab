@@ -1,0 +1,113 @@
+name: Long-form evaluation
+
+# Experiment 017 on GitHub-hosted CPU runners: WER of long dictations cut into
+# pieces of at most 10 s, by method (CPU FP32 encoder). Nothing here touches an
+# NPU. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+    inputs:
+      speakers:
+        description: 'tune (10 speakers) or eval (the other 30)'
+        default: eval
+      methods:
+        description: '"sweep" or method names separated by commas'
+        default: old,app,whole,utterances,pause_0.3,carry_hard,merge_1,both2_align_snap
+
+permissions:
+  contents: read
+
+env:
+  SPEAKERS: ${{ inputs.speakers }}
+  METHODS: ${{ inputs.methods }}
+  PARAKEET_MODEL_DIR: ${{ github.workspace }}/cache/parakeet-model
+  CACHE_KEY: parakeet-tdt-0.6b-v2-model-v1-longform-v2
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      HF: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v2-onnx/resolve/main
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            cache/parakeet-model
+            cache/parakeet/longform
+          key: ${{ env.CACHE_KEY }}
+      - name: Model
+        # Decoder, preprocessor and vocabulary: the files NPU Dictate ships (release
+        # model-v1, checked against its manifest). The FP32 encoder is only on Hugging Face.
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$PARAKEET_MODEL_DIR" && cd "$PARAKEET_MODEL_DIR"
+          gh release download model-v1 -R "$GITHUB_REPOSITORY" --clobber \
+            -p manifest.json -p decoder_joint-model.onnx -p nemo128.onnx -p vocab.txt
+          python -c "import json; m = json.load(open('manifest.json'))['files']; [print(m[f]['sha256'] + '  ' + f) for f in ('decoder_joint-model.onnx', 'nemo128.onnx', 'vocab.txt')]" | sha256sum -c
+          for f in encoder-model.onnx encoder-model.onnx.data; do
+            curl -sSfL --retry 4 -o "$f" "$HF/$f"
+          done
+          sha256sum encoder-model.onnx encoder-model.onnx.data
+      - name: Recordings from LibriSpeech test-clean
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pip install numpy==2.5.3 soundfile
+          mkdir -p cache/librispeech
+          curl -sSfL --retry 4 -o /tmp/test-clean.tar.gz https://www.openslr.org/resources/12/test-clean.tar.gz
+          echo "32fa31d27d2e1cad72775fee3f4849a9  /tmp/test-clean.tar.gz" | md5sum -c
+          tar -xzf /tmp/test-clean.tar.gz -C cache/librispeech
+          python experiments/017_long_form.py prepare
+
+  transcribe:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install numpy==2.5.3 onnxruntime==1.30.0
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            cache/parakeet-model
+            cache/parakeet/longform
+          key: ${{ env.CACHE_KEY }}
+          fail-on-cache-miss: true
+      - run: lscpu | grep -E 'Model name|^CPU\(s\)|L3'
+      - run: python experiments/017_long_form.py run --speakers "$SPEAKERS" --methods "$METHODS" --shard "${{ matrix.shard }}/10"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: long-form-${{ matrix.shard }}
+          path: cache/parakeet/longform/results/*.json
+
+  report:
+    needs: transcribe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install numpy==2.5.3
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: long-form-*
+          merge-multiple: true
+          path: cache/parakeet/longform/results
+      - run: MACHINE="GitHub-hosted ubuntu-latest, 4 vCPU" python experiments/017_long_form.py report --speakers "$SPEAKERS"
+      - run: cat "experiments/017_results_$SPEAKERS.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: long-form-report
+          path: experiments/017_results_*.json

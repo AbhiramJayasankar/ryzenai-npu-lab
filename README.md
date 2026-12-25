@@ -206,6 +206,7 @@ Windows.
 | [013](experiments/013_raw_capabilities.md) | Raw capabilities vs CPU and GPU | 0.13 ms per call; int8 matmul 1.46 TMAC/s, close to 16 CPU threads, never ahead of them |
 | [014](experiments/014_headroom_leads.md) | Three speed leads checked | Power modes: no gain; encoder GEMMs are DDR-bound (activation re-reads); int8 weights keep both models accurate, speed-up estimated, not built |
 | [015](experiments/015_hidden_column.md) | The hidden fifth column | **reached on Windows: 20 working cores instead of 16**, proven by each core's hardware ID |
+| [017](experiments/017_long_form.md) | Long dictations cut into 10 s pieces | better cut point in NPU Dictate: 2.09% → 1.92% WER on long recordings (cloud CPU); overlaps and a carried decoder state lose text |
 
 Experiments 010 and 012 have handoff documents
 ([010](experiments/010_handoff.md), [012](experiments/012_handoff.md)) with

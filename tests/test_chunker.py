@@ -5,6 +5,8 @@ import pytest
 
 from apps.npu_dictate.chunker import (
     BLOCK,
+    CUT_BLOCKS,
+    GAP_BLOCKS,
     LIMIT,
     MAX_BLOCKS,
     MIN_VOICED,
@@ -88,19 +90,52 @@ def test_minimum_speech_duration(voiced_blocks):
 
 
 def test_hard_cut_caps_padding_to_limit():
-    # Make the final block the quietest of the last three seconds.
+    # The longest gap of the last five seconds is at the very end.
     audio = np.concatenate([
-        silence(BLOCK), speech((MAX_BLOCKS - 2) * BLOCK), noise(BLOCK, level=0.001),
+        silence(BLOCK), speech((MAX_BLOCKS - 5) * BLOCK), noise(4 * BLOCK, level=0.0005),
     ])
+    cut = (MAX_BLOCKS - 2) * BLOCK  # its middle (the last block of speech() is quiet too)
     chunker = Chunker()
     pieces = chunker.push(audio)
     assert len(pieces) == 1
     assert len(pieces[0]) == LIMIT
-    assert 0 < LIMIT - len(audio) < PAD
+    assert 0 < LIMIT - cut < PAD
     np.testing.assert_array_equal(
-        pieces[0], np.concatenate([audio, silence(LIMIT - len(audio))]),
+        pieces[0], np.concatenate([audio[:cut], silence(LIMIT - cut)]),
     )
     assert chunker.finish() == []
+
+
+def ten_seconds(*gaps):
+    """Ten seconds of speech with gaps: (first block, blocks, level) each."""
+    audio = speech(MAX_BLOCKS * BLOCK)
+    audio[:BLOCK] = 0
+    for first, blocks, level in gaps:
+        audio[first * BLOCK:(first + blocks) * BLOCK] = noise(blocks * BLOCK, level)
+    return audio
+
+
+def cut_block(audio):
+    """Where the piece that `audio` fills up is cut."""
+    chunker = Chunker()
+    assert len(chunker.push(audio)) == 1
+    return MAX_BLOCKS - len(chunker.blocks)
+
+
+def test_hard_cut_is_in_the_middle_of_the_longest_gap():
+    # Not at the quietest block (300), and not in the longer gap before the last 5 s.
+    old = MAX_BLOCKS - CUT_BLOCKS - 21
+    audio = ten_seconds((old, 19, 0.0005), (200, 8, 0.0008), (250, 6, 0.0005), (300, 1, 0.0))
+    assert cut_block(audio) == 204
+
+
+def test_hard_cut_takes_the_last_of_equal_gaps():
+    assert cut_block(ten_seconds((200, 6, 0.0005), (264, 6, 0.0005))) == 267
+
+
+def test_hard_cut_without_a_gap_is_at_the_quietest_stretch():
+    # A dip that still counts as speech, and gaps too short to lie between words.
+    assert cut_block(ten_seconds((257, GAP_BLOCKS, 0.006))) == 257 + GAP_BLOCKS // 2
 
 
 def test_long_continuous_speech_is_split_and_bounded():
@@ -158,16 +193,16 @@ def test_speech_from_the_first_block_is_heard():
 def test_short_last_piece_after_a_forced_cut_is_kept():
     # A forced cut at 10 s, then 5 voiced blocks (150 ms, below MIN_VOICED): the
     # tail continues speech that was already heard, so it must not be dropped.
-    # The quietest block of the last 3 s is the last one before the cut, so the
-    # cut lands exactly there (as in test_hard_cut_caps_padding_to_limit).
-    audio = np.concatenate([silence(BLOCK), speech((MAX_BLOCKS - 2) * BLOCK), noise(BLOCK, level=0.001),
+    # The longest gap of the last 5 s ends right before the cut, so two quiet blocks
+    # are left of it (as in test_hard_cut_caps_padding_to_limit).
+    audio = np.concatenate([silence(BLOCK), speech((MAX_BLOCKS - 5) * BLOCK), noise(4 * BLOCK, level=0.0005),
                             noise(5 * BLOCK)])
     pieces = collect(audio, 4096)
     assert len(pieces) == 2
     np.testing.assert_array_equal(pieces[1][-PAD:], silence(PAD))
     tail = pieces[1][:-PAD]
     np.testing.assert_array_equal(tail, audio[len(audio) - len(tail):])  # the end of the recording
-    assert len(tail) == 5 * BLOCK
+    assert len(tail) == 7 * BLOCK
 
 
 def test_silence_after_speech_is_still_dropped():
