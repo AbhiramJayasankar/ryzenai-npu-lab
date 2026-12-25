@@ -56,8 +56,9 @@ transcript is written to disk; the history list is kept in memory only.
 * `export_bundle.py`: writes that bundle from the IRON compile cache, with a
   manifest of sizes and SHA-256. `model_store.py` finds or downloads it.
 * `chunker.py`: the NPU program holds 10.24 s, so a dictation is cut into
-  pieces of at most 10 s at pauses (or at the quietest point) and each piece
-  is transcribed while you keep speaking. Each piece gets 0.3 s of trailing
+  pieces of at most 10 s at pauses (or in the longest gap between words, see
+  [experiment 017](../../experiments/017_long_form.md)) and each piece is
+  transcribed while you keep speaking. Each piece gets 0.3 s of trailing
   silence: without it Parakeet tends to invent an ending for a sentence cut
   mid-word.
 * `win32.py`: hotkey, clipboard (owned by a message-only window), checked

@@ -17,8 +17,8 @@ in experiment 011: 10 to choose a method ("tune"), the other 30 to measure it ("
 
 run transcribes each recording with each method; report prints the tables and
 writes experiments/017_results_<speakers>.json. "app" is the Chunker of
-apps/npu_dictate itself; "old" is its rule up to version 1.2.0. In the eval run a
-third version, "noisy", is "tight" with steady noise 15 dB below the speech.
+apps/npu_dictate itself; "old" is its rule up to version 1.2.0. A
+third version of the recordings, "noisy", is "tight" with steady noise 15 dB below the speech.
 """
 
 import argparse
@@ -163,6 +163,8 @@ class Method:
     smooth: int = 1  # hard cut: the quietest stretch of this many blocks ...
     window: int = OLD_WINDOW  # ... in the last this many blocks
     gap: bool = False  # hard cut in the longest unvoiced stretch of the window, if there is one of `smooth` blocks
+    quiet: float = 0.0  # with gap: a gap is what stays below this many times the quietest stretch, not
+    floor: float = 0.0  # what counts as speech (3 times the noise floor); or below this many times the floor
     right: bool = False  # the encoder also hears what was recorded after a hard cut
     margin: int = 0  # with right: at least this many blocks of it
     left: int = 0  # the encoder also hears this many blocks before a hard cut again
@@ -220,6 +222,11 @@ METHODS = {
     "gap_w6": Method(smooth=4, window=200, gap=True),
     "pause_0.3_gap_w5": Method(pause=10, smooth=4, window=166, gap=True),
     "pause_0.2_gap_w5": Method(pause=7, smooth=4, window=166, gap=True),
+    "gap_quiet1.5": Method(smooth=4, window=166, gap=True, quiet=1.5),
+    "gap_quiet2": Method(smooth=4, window=166, gap=True, quiet=2.0),
+    "gap_quiet3": Method(smooth=4, window=166, gap=True, quiet=3.0),
+    "gap_floor1.5": Method(smooth=4, window=166, gap=True, floor=1.5),
+    "gap_floor2": Method(smooth=4, window=166, gap=True, floor=2.0),
     "smooth10_w5": Method(smooth=10, window=166),
     "smooth15_w5": Method(smooth=15, window=166),
     "smooth10_w6": Method(smooth=10, window=200),
@@ -307,10 +314,16 @@ class Planner(ck.Chunker):
         hi = n - m.margin  # the cut lies in blocks lo..hi
         lo = max(1, n - m.window)
         if m.gap:
+            speech = self.speech
+            if m.quiet or m.floor:
+                level = np.array(self.levels)
+                power = np.convolve(np.square(level[lo:hi]), np.ones(m.smooth) / m.smooth, "valid")
+                limit = m.quiet * np.sqrt(power.min()) if m.quiet else m.floor * self.noise
+                speech = level > limit
             best, i = (0, 0), lo
             while i < hi:
                 j = i
-                while j < hi and not self.speech[j]:
+                while j < hi and not speech[j]:
                     j += 1
                 best = max(best, (j - i, i))
                 i = j + 1
@@ -347,7 +360,10 @@ class Recognizer:
         import parakeet_pipeline as pp
 
         self.model = pp.Parakeet("encoder-model.onnx", threads=threads)
-        self.cache, self.timing = {}, {}
+        self.dec = self.model.dec if hasattr(self.model, "dec") else self.model.joint.sess  # after experiment 016
+        shapes = {x.name: x.shape for x in self.dec.get_inputs()}
+        self.state_shape = (shapes["input_states_1"][0], 1, shapes["input_states_1"][2])
+        self.cache = {}
 
     def new_recording(self, audio):
         self.audio, self.cache = audio, {}
@@ -368,11 +384,11 @@ class Recognizer:
         """The greedy TDT loop of Parakeet.decode over frames[t:stop], from a given
         state (LSTM states, last token). Returns [(token, frame)], state, next frame."""
         m = self.model
-        s1, s2, last = state or (np.zeros(m.state_shape, np.float32), np.zeros(m.state_shape, np.float32), m.blank)
+        s1, s2, last = state or (np.zeros(self.state_shape, np.float32), np.zeros(self.state_shape, np.float32), m.blank)
         n = len(frames) if stop is None else min(stop, len(frames))
         out, emitted = [], 0
         while t < n:
-            y, n1, n2 = m.dec.run(["outputs", "output_states_1", "output_states_2"], {
+            y, n1, n2 = self.dec.run(["outputs", "output_states_1", "output_states_2"], {
                 "encoder_outputs": frames[t][None, :, None], "targets": np.array([[last]], np.int32),
                 "target_length": np.array([1], np.int32), "input_states_1": s1, "input_states_2": s2})
             y = np.squeeze(y)
@@ -524,8 +540,7 @@ def run(which, names, shard, limit=None, threads=None):
     k, n = map(int, shard.split("/"))
     mine = speakers(which, items)[k::n]
     items = [x for x in items if x["speaker"] in mine][:limit]
-    if which == "eval":
-        items += [{**x, "id": x["id"] + "_noisy", "set": "noisy"} for x in items if x["set"] == "tight"]
+    items += [{**x, "id": x["id"] + "_noisy", "set": "noisy"} for x in items if x["set"] == "tight"]
     print(f"speakers {mine}: {len(items)} recordings, {sum(x['seconds'] for x in items) / 60:.1f} min", flush=True)
     import parakeet_pipeline as pp
 

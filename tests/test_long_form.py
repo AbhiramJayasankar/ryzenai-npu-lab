@@ -96,10 +96,10 @@ class FakeDecoder:
 
 def test_decoding_in_parts_with_the_state_equals_decoding_at_once():
     class Model:
-        state_shape, blank, vocab_size, dec = (2, 1, 4), 199, 200, FakeDecoder()
+        blank, vocab_size = 199, 200
 
     rec = object.__new__(lf.Recognizer)
-    rec.model = Model()
+    rec.model, rec.dec, rec.state_shape = Model(), FakeDecoder(), (2, 1, 4)
     rng = np.random.default_rng(1)
     frames = np.stack([np.where(rng.random(90) < 0.5, 199, np.arange(90)), rng.integers(1, 5, 90)], 1)
     want, state, end = rec.decode(frames)
